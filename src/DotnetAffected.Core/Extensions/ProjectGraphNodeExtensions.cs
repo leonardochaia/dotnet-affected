@@ -31,7 +31,7 @@ namespace DotnetAffected.Core
 
         /// <summary>
         /// Walks the graph backwards from every starting node at once, sharing a single set of
-        /// visited projects, so each project is expanded no more than once.
+        /// visited nodes, so each node is expanded no more than once.
         ///
         /// Computing and keeping a closure per node instead makes the total work the sum of all
         /// closure sizes, which is quadratic in the size of the graph. Sharing the visited set
@@ -39,34 +39,28 @@ namespace DotnetAffected.Core
         /// </summary>
         private static IEnumerable<ProjectGraphNode> Traverse(IEnumerable<ProjectGraphNode> startingNodes)
         {
-            // Keyed by path so that the inner builds of a multi targeted project collapse into
-            // one entry, which is what callers have always been given.
             var starting = startingNodes as IReadOnlyCollection<ProjectGraphNode> ?? startingNodes.ToList();
 
-            // A multi targeted project appears as an outer node plus one node per framework, all
-            // sharing a path, and the outer node references the inner ones. Seeding the starting
-            // paths keeps a project from being reported as referencing itself.
-            var visited = new HashSet<string>(starting.Select(node => node.ProjectInstance.FullPath));
-            var pending = new Queue<ProjectGraphNode>();
+            // Expanded by node: a project has one node per framework and per set of global properties
+            // it is referenced with, and each of them has its own referencing projects.
+            var visited = new HashSet<ProjectGraphNode>(starting);
 
-            foreach (var node in starting)
-            {
-                foreach (var referencing in node.ReferencingProjects)
-                {
-                    if (visited.Add(referencing.ProjectInstance.FullPath))
-                        pending.Enqueue(referencing);
-                }
-            }
+            // Reported by path, so callers get each project once. Seeding the starting paths keeps a
+            // project from being reported as referencing itself, as its outer node references the inner ones.
+            var reported = new HashSet<string>(starting.Select(node => node.ProjectInstance.FullPath));
+            var pending = new Queue<ProjectGraphNode>(starting);
 
             while (pending.Count > 0)
             {
-                var current = pending.Dequeue();
-                yield return current;
-
-                foreach (var referencing in current.ReferencingProjects)
+                foreach (var referencing in pending.Dequeue().ReferencingProjects)
                 {
-                    if (visited.Add(referencing.ProjectInstance.FullPath))
-                        pending.Enqueue(referencing);
+                    if (!visited.Add(referencing))
+                        continue;
+
+                    pending.Enqueue(referencing);
+
+                    if (reported.Add(referencing.ProjectInstance.FullPath))
+                        yield return referencing;
                 }
             }
         }

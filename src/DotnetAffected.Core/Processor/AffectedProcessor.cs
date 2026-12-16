@@ -34,7 +34,20 @@ namespace DotnetAffected.Core.Processor
 
         /// <inheritdoc/>
         protected override ProjectGraphNode[] DiscoverAffectedProjects(AffectedProcessorContext context)
-            => DetermineAffectedProjects(context.ChangedProjects, DiscoverProjectsWithExclusivePackageChanges(context));
+            => DetermineAffectedProjects(FindAllNodes(context), DiscoverProjectsWithExclusivePackageChanges(context));
+
+        /// <summary>
+        /// <see cref="AffectedProcessorContext.ChangedProjects"/> holds one node per project, while the graph
+        /// may hold many, each with its own referencing projects.
+        /// </summary>
+        private static ProjectGraphNode[] FindAllNodes(AffectedProcessorContext context)
+        {
+            var changedPaths = new HashSet<string>(context.ChangedProjects.Select(node => node.GetFullPath()));
+
+            return context.Graph.ProjectNodes
+                .Where(node => changedPaths.Contains(node.GetFullPath()))
+                .ToArray();
+        }
 
         private ProjectGraphNode[] DetermineAffectedProjects(ProjectGraphNode[] changedProjects,
             IEnumerable<ProjectGraphNode> projectsWithChangedPackages)
