@@ -17,6 +17,20 @@ namespace DotnetAffected.Core.Tests
         private ProjectGraph Graph => _graph ??= new ProjectGraphFactory(Options).BuildProjectGraph();
 
         [Fact]
+        public void FindProjectsForProjectFile_WithNonNormalizedRepositoryPath_ShouldFindProject()
+        {
+            var project = Repository.CreateCsProject("Library");
+            // Git Bash uses forward slashes on Windows. A dot segment exercises the
+            // same prefix mismatch on platforms where forward slashes are native.
+            var repositoryPath = Path.Combine(Repository.Path, ".").Replace('\\', '/');
+            var provider = new PredictionChangedProjectsProvider(Graph, new AffectedOptions(repositoryPath));
+
+            var changed = provider.GetReferencingProjects(new[] { project.FullPath });
+
+            Assert.Equal(project.FullPath, Assert.Single(changed).GetFullPath());
+        }
+
+        [Fact]
         public async Task FindProjectsForFilePaths_ShouldFindSingleProject()
         {
             // Arrange
