@@ -52,7 +52,9 @@ namespace DotnetAffected.Core
             string repositoryPath,
             IEnumerable<string> files)
         {
-            _repositoryPath = repositoryPath;
+            // MSBuild reports absolute project paths with native separators. Normalize the
+            // prefix once so a Git Bash path like C:/repo also matches C:\repo\Lib.csproj.
+            _repositoryPath = Path.GetFullPath(repositoryPath);
             _files = new HashSet<string>(files);
 
             _fileNames = new HashSet<string>();
